@@ -5,7 +5,7 @@ Tags: cart, shopping cart, ecommerce, sell online, shop, stripe, e-commerce, wor
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.1
-Stable tag: 5.3.3
+Stable tag: 5.3.4
 License: GPLv2 or later
 
 Lightweight, user-friendly plugin to sell products/services on WordPress. Easily add a shopping cart and start accepting orders in minutes.
@@ -240,6 +240,10 @@ https://www.tipsandtricks-hq.com/wordpress-simple-paypal-shopping-cart-plugin-76
 None
 
 == Changelog ==
+
+= 5.3.4 =
+- The saved cart data can no longer be changed to load other PHP classes (PHP object injection). Thanks to Patchstack for reporting this.
+- Fixed an issue where spaces in a variation name were removed when a price modifier (::) was used.
 
 = 5.3.3 =
 - Security improvement: PayPal Standard payment notifications are now always checked against the PayPal email address in the plugin settings. The optional "Use Strict PayPal Email Address Checking" setting has been removed. Make sure this setting uses your PayPal account's primary email address, not an alias, or payments will not be marked as paid.
