@@ -2,7 +2,7 @@
 
 /*
 Plugin Name: Simple Shopping Cart
-Version: 5.3.5
+Version: 5.3.6
 Plugin URI: https://www.tipsandtricks-hq.com/wordpress-simple-paypal-shopping-cart-plugin-768
 Author: Tips and Tricks HQ, Ruhul Amin, mra13
 Author URI: https://www.tipsandtricks-hq.com/
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) { //Exit if accessed directly
 	exit;
 }
 
-define( 'WP_CART_VERSION', '5.3.5' );
+define( 'WP_CART_VERSION', '5.3.6' );
 define( 'WP_CART_FOLDER', dirname( plugin_basename( __FILE__ ) ) );
 define( 'WP_CART_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WP_CART_URL', plugins_url( '', __FILE__ ) );
@@ -563,7 +563,13 @@ function wpsc_get_current_page_url() {
 	return $pageURL;
 }
 
-function wp_cart_add_custom_field() {
+/**
+ * The custom field of the checkout forms (the cart ID, the IP address, the coupon code).
+ *
+ * @param bool $paypal_standard_snapshot True for the PayPal Standard form: it also saves what the form asks PayPal to charge
+ *                                       and adds the snapshot ID (pp_snap), see wpsc_save_paypal_standard_snapshot().
+ */
+function wp_cart_add_custom_field( $paypal_standard_snapshot = false ) {
 	$wspsc_cart = WPSC_Cart::get_instance();
 	$collection_obj = WPSPSC_Coupons_Collection::get_instance();
 
@@ -606,6 +612,13 @@ function wp_cart_add_custom_field() {
 		$name = "coupon_code";
 		$value = $collection_obj->get_applied_coupon_code( $cart_cpt_id );
 		$custom_field_val = wpc_append_values_to_custom_field( $name, $value );
+	}
+
+	if ( $paypal_standard_snapshot ) {
+		$snapshot_id = wpsc_save_paypal_standard_snapshot( $wspsc_cart );
+		if ( ! empty( $snapshot_id ) ) {
+			$custom_field_val = wpc_append_values_to_custom_field( 'pp_snap', $snapshot_id );
+		}
 	}
 
 	//Trigger action hook that can be used to append more custom fields values.

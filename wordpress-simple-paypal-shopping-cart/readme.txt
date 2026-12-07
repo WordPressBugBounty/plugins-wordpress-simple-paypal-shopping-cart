@@ -5,7 +5,7 @@ Tags: cart, shopping cart, ecommerce, sell online, shop, stripe, e-commerce, wor
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 5.3.5
+Stable tag: 5.3.6
 License: GPLv2 or later
 
 Lightweight, user-friendly plugin to sell products/services on WordPress. Easily add a shopping cart and start accepting orders in minutes.
@@ -240,6 +240,14 @@ https://www.tipsandtricks-hq.com/wordpress-simple-paypal-shopping-cart-plugin-76
 None
 
 == Changelog ==
+
+= 5.3.6 =
+- The download links of digital products are no longer shown on the Thank You page, or in the payment instructions email, for a manual checkout order that isn't paid yet. They are sent when the order is marked as paid.
+- The admin order actions (mark as paid, resend the sale email) now also check that the user can manage the orders.
+- PayPal Standard orders now record what the buyer paid for, even if the buyer changes the cart (for example in another browser tab) before PayPal's payment notification arrives.
+- An order that is already paid can no longer be changed by a cart update that was still in progress when the payment was recorded.
+- PayPal Checkout (PPCP) now sends the product's item number to PayPal as the item SKU, so it shows in the PayPal transaction details.
+- Fixed a "+" in a product name (for example from a variation price "+$5") becoming a space in the item names that the PayPal Standard payment notification passes to add-ons and the email filters.
 
 = 5.3.5 =
 - Fixed the Thank You page (with the order summary) not being created when the plugin is installed on a new site.
