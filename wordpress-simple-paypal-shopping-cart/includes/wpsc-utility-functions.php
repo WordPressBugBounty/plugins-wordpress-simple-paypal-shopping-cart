@@ -18,6 +18,33 @@ function wpsc_contains_special_char($str) {
     return false;
 }
 
+/**
+ * Makes the shortcodes in the plugin's output inert: the brackets of every registered shortcode become &#x5B; and &#x5D;
+ * (they still show as [ and ], and in a form field the browser sends them back as [ and ]).
+ * Not &#91; and &#93;: do_shortcode() turns those back into [ and ] at its end (unescape_invalid_shortcodes()),
+ * so the shortcode would run if the output is scanned again (page builders).
+ * The cart output has text from visitors (the item names), and a block's output is scanned for shortcodes again
+ * as part of the post content, so text like "[some_shortcode]" in an item name would run that shortcode.
+ * Text that isn't a registered shortcode (for example a JavaScript array) is not changed.
+ *
+ * @param string $content HTML output.
+ *
+ * @return string
+ */
+function wpsc_neutralize_shortcodes( $content ) {
+	global $shortcode_tags;
+	if ( ! is_string( $content ) || false === strpos( $content, '[' ) || empty( $shortcode_tags ) ) {
+		return $content;
+	}
+	return preg_replace_callback(
+		'/' . get_shortcode_regex() . '/',
+		function ( $match ) {
+			return str_replace( array( '[', ']' ), array( '&#x5B;', '&#x5D;' ), $match[0] );
+		},
+		$content
+	);
+}
+
 function wpsc_is_txn_already_processed( $order_id, $ipn_data ){
     $txn_id = $ipn_data['txn_id'];
     $transaction_id = get_post_meta( $order_id, 'wpsc_txn_id', true );
@@ -390,6 +417,37 @@ function wpsc_get_cart_cpt_id_by_cart_id( $cart_id ) {
 	}
 
 	return 0; // Not found
+}
+
+/**
+ * The cart orders that already have this payment transaction ID (for example a Stripe charge ID), so one payment can't complete
+ * more than one order.
+ *
+ * @param string $txn_id The transaction ID.
+ *
+ * @return int[] The order post IDs.
+ */
+function wpsc_get_order_ids_by_txn_id( $txn_id ) {
+	if ( ! is_string( $txn_id ) || '' === $txn_id ) {
+		return array();
+	}
+	$query = new WP_Query(
+		array(
+			'post_type'      => WPSC_Cart::POST_TYPE,
+			'posts_per_page' => 10,
+			'fields'         => 'ids',
+			'post_status'    => array( 'publish', 'pending', 'draft', 'auto-draft', 'future', 'private', 'inherit', 'trash' ),
+			'no_found_rows'  => true,
+			'meta_query'     => array(
+				array(
+					'key'     => 'wpsc_txn_id',
+					'value'   => $txn_id,
+					'compare' => '=',
+				),
+			),
+		)
+	);
+	return array_map( 'intval', $query->posts );
 }
 
 function wpsc_get_variation_price_separator(){

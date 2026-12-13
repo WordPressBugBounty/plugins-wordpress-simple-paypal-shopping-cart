@@ -2,7 +2,7 @@
 
 /*
 Plugin Name: Simple Shopping Cart
-Version: 5.3.6
+Version: 5.3.7
 Plugin URI: https://www.tipsandtricks-hq.com/wordpress-simple-paypal-shopping-cart-plugin-768
 Author: Tips and Tricks HQ, Ruhul Amin, mra13
 Author URI: https://www.tipsandtricks-hq.com/
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) { //Exit if accessed directly
 	exit;
 }
 
-define( 'WP_CART_VERSION', '5.3.6' );
+define( 'WP_CART_VERSION', '5.3.7' );
 define( 'WP_CART_FOLDER', dirname( plugin_basename( __FILE__ ) ) );
 define( 'WP_CART_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WP_CART_URL', plugins_url( '', __FILE__ ) );
@@ -156,6 +156,10 @@ function wpsc_cart_actions_handler() {
 
 		//Sanitize post data
 		$post_wspsc_product = isset( $_POST['wspsc_product'] ) ? stripslashes( sanitize_text_field( $_POST['wspsc_product'] ) ) : '';
+		if ( wpsc_contains_special_char( $post_wspsc_product ) ) {
+			// The same rule as for the product name in the shortcode. The name is shown in the cart, where [ and ] could make a shortcode.
+			wp_die( esc_html__( 'Error! Special characters like [, ], <, > are not supported in the product name.', 'wordpress-simple-paypal-shopping-cart' ) );
+		}
 		$post_item_number = isset( $_POST['item_number'] ) ? sanitize_text_field( wp_unslash( $_POST['item_number'] ) ) : '';
 		$post_cart_link = isset( $_POST['cartLink'] ) ? esc_url_raw( sanitize_text_field( urldecode( $_POST['cartLink'] ) ) ) : '';
 		$post_stamp_pdf = isset( $_POST['stamp_pdf'] ) ? sanitize_text_field( wp_unslash( $_POST['stamp_pdf'] ) ) : '';
@@ -692,7 +696,8 @@ function print_payment_currency( $price, $symbol, $decimal = '.' ) {
     if ( ! empty( $formatted_price ) ) {
 		return $formatted_price;
 	}
-	$formatted_price = $symbol . number_format( $price, 2, $decimal, ',' );
+	// (float): an empty or missing amount ('') is a TypeError for number_format() on PHP 8.
+	$formatted_price = $symbol . number_format( (float) $price, 2, $decimal, ',' );
 	return $formatted_price;
 }
 
