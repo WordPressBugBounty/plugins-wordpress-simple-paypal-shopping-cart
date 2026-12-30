@@ -20,6 +20,7 @@ class paypal_ipn_handler {
 	var $sandbox_mode = false;
 	var $paypal_url = 'https://www.paypal.com/cgi-bin/webscr'; // paypal url
 	var $post_string = '';
+	var $verification_unanswered = false; // true when PayPal didn't answer the verification (PayPal then sends the IPN again)
 
 	function __construct() {
 		$this->paypal_url = 'https://www.paypal.com/cgi-bin/webscr';
@@ -94,6 +95,21 @@ class paypal_ipn_handler {
 		$this->debug_log( 'Payment Status: ' . $payment_status, true );
 		if ($payment_status == "Completed" || $payment_status == "Processed") {
 			//We will process this notification
+		} elseif ( 'Pending' === $payment_status ) {
+			// The payment completes later (an eCheck, a payment under review). Keep the cart until then: the cleanup of old carts skips it.
+			$post_id = wpsc_get_cart_cpt_id_by_cart_id( isset( $custom_values['wp_cart_id'] ) ? $custom_values['wp_cart_id'] : '' );
+			if ( $post_id && 'trash' === get_post_status( $post_id ) ) {
+				update_post_meta( $post_id, 'wpsc_paypal_pending_txn_id', $txn_id );
+				$this->debug_log( 'Pending payment. The cart is kept until the payment completes. Order post id: ' . $post_id, true );
+			}
+			return true;
+		} elseif ( in_array( $payment_status, array( 'Failed', 'Denied', 'Expired', 'Voided' ), true ) ) {
+			$post_id = wpsc_get_cart_cpt_id_by_cart_id( isset( $custom_values['wp_cart_id'] ) ? $custom_values['wp_cart_id'] : '' );
+			if ( $post_id && $txn_id === get_post_meta( $post_id, 'wpsc_paypal_pending_txn_id', true ) ) {
+				delete_post_meta( $post_id, 'wpsc_paypal_pending_txn_id' );
+				$this->debug_log( 'The pending payment did not complete. The cart can be cleaned up. Order post id: ' . $post_id, true );
+			}
+			return true;
 		} else {
 			$this->debug_log( 'This is not a payment complete notification. This IPN will not be processed.', true );
 			return true;
@@ -229,6 +245,34 @@ class paypal_ipn_handler {
 			$this->debug_log( 'Original total price: ' . $orig_individual_item_total . '. Paid total price: ' . $individual_paid_item_total, false );
 			return;
 		}
+
+		// The shipping and tax are form fields too (shipping_1, tax_cart), so the buyer can change them: check the total paid as well.
+		// The pp_snap value is in the custom field, which the buyer can also change. Without a snapshot, use the cart's shipping and tax as they are now.
+		if ( $paypal_snapshot ) {
+			$expected_postage = floatval( $paypal_snapshot['postage_cost'] );
+			$expected_tax     = floatval( $paypal_snapshot['tax_amount'] );
+		} else {
+			$expected_postage = 0;
+			$expected_tax     = 0;
+			$current_cart     = WPSC_Cart::get_cart_from_postmeta( $post_id );
+			if ( $current_cart instanceof WPSC_Cart ) {
+				$current_cart->calculate_cart_totals_and_postage();
+				$expected_postage = floatval( wpsc_number_format_price( $current_cart->get_postage_cost() ) );
+				$expected_tax     = floatval( wpsc_number_format_price( $current_cart->get_tax_amount() ) );
+			}
+		}
+		if ( get_option( 'wp_shopping_cart_use_profile_shipping' ) ) {
+			// The form sends no shipping: PayPal adds the shipping of the PayPal profile.
+			$expected_postage = 0;
+		}
+		$orig_grand_total = round( $orig_individual_item_total + $expected_postage + $expected_tax, 2 );
+		$paid_grand_total = round( floatval( $this->ipn_data['mc_gross'] ), 2 );
+		$this->debug_log( 'Checking the total. Expected total (items + shipping + tax): ' . $orig_grand_total . '. Paid total: ' . $paid_grand_total, true );
+		if ( $paid_grand_total < $orig_grand_total ) {
+			$this->debug_log( 'Error! Post payment total validation failed. The shipping or tax amount may have been altered. This transaction will not be processed.', false );
+			$this->debug_log( 'Items: ' . $orig_individual_item_total . '. Shipping: ' . $expected_postage . '. Tax: ' . $expected_tax . '. Paid total: ' . $paid_grand_total, false );
+			return;
+		}
 		//*** End of security check ***
 
 		$updated_wpsc_order = array(
@@ -237,6 +281,7 @@ class paypal_ipn_handler {
 			'post_type' => WPSC_Cart::POST_TYPE,
 		);
 		wp_update_post( $updated_wpsc_order );
+		delete_post_meta( $post_id, 'wpsc_paypal_pending_txn_id' );
 
 		if ( $paypal_snapshot ) {
 			// The order shows what was paid for (the Thank You page and the orders list read these items).
@@ -500,6 +545,10 @@ class paypal_ipn_handler {
 		$this->debug_log( 'IPN validation failed.', false );
 		if (is_wp_error( $response )) {
 			$this->debug_log( 'Error response: ' . $response->get_error_message(), false );
+			$this->verification_unanswered = true;
+		} elseif ( 200 !== (int) wp_remote_retrieve_response_code( $response ) || ! strstr( $response['body'], 'INVALID' ) ) {
+			$this->debug_log( 'Unexpected response from PayPal. HTTP code: ' . wp_remote_retrieve_response_code( $response ), false );
+			$this->verification_unanswered = true;
 		}
 		return false;
 	}
@@ -582,7 +631,6 @@ function wpc_handle_paypal_ipn() {
 	}
 
 	if ($debug_enabled) {
-		echo 'Debug is enabled. Check the log file for debug output.';
 		$ipn_handler_instance->ipn_log = true;
 		//Alternatively, can use the wpsc_log_payment_debug() function.
 	}
@@ -598,6 +646,11 @@ function wpc_handle_paypal_ipn() {
 		if (! $ipn_handler_instance->validate_and_dispatch_product()) {
 			$ipn_handler_instance->debug_log( 'IPN product validation failed.', false );
 		}
+	} elseif ( $ipn_handler_instance->verification_unanswered ) {
+		status_header( 500 );
 	}
 	$ipn_handler_instance->debug_log( 'Paypal class finished.', true, true );
+	if ($debug_enabled) {
+		echo 'Debug is enabled. Check the log file for debug output.';
+	}
 }

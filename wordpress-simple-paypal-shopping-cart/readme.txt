@@ -5,7 +5,7 @@ Tags: cart, shopping cart, ecommerce, sell online, shop, stripe, e-commerce, wor
 Requires at least: 6.0
 Requires PHP: 7.4
 Tested up to: 7.2
-Stable tag: 5.3.7
+Stable tag: 5.3.8
 License: GPLv2 or later
 
 Lightweight, user-friendly plugin to sell products/services on WordPress. Easily add a shopping cart and start accepting orders in minutes.
@@ -240,6 +240,16 @@ https://www.tipsandtricks-hq.com/wordpress-simple-paypal-shopping-cart-plugin-76
 None
 
 == Changelog ==
+
+= 5.3.8 =
+- PayPal checkout: a pending order is now completed when PayPal completes the payment (the PAYMENT.CAPTURE.COMPLETED webhook event): the order is marked as Paid and the purchase emails are sent. If PayPal denies the payment (PAYMENT.CAPTURE.DENIED), the order is marked as Denied. The seller gets an email when an order is saved as pending.
+- PayPal checkout: the site's PayPal webhook is created, or its event types are updated after a plugin update, when an admin opens a dashboard page (with the PayPal checkout enabled and API credentials set; the site must use HTTPS). It is checked again when the API credentials or the site's URL change: another connected PayPal account gets its own webhook, and the webhook's URL follows the site's domain. A webhook that was deleted in the PayPal account is created again.
+- Fixed backslashes being added before the quotes in the terms and conditions checkbox text each time the general settings were saved, which broke the link in the text. The same is fixed for the shopping cart title, the empty cart text and the add to cart button text.
+- PayPal Standard: an order whose payment is pending at PayPal (for example an eCheck) is no longer deleted by the cleanup of old carts, so it is marked as Paid when the payment completes days later.
+- PayPal Standard: when a payment notification cannot be verified because PayPal does not respond or returns an error, the site now answers with an error, so PayPal sends the notification again.
+- PayPal Standard: the payment notification is now also checked against the order's total with the shipping and tax, not only the items' prices. An order paid without the shipping or tax (for example after the shipping or tax value in the PayPal form was changed) is no longer marked as Paid.
+- Security fix: the search text of the Cart Orders screen could change the database query (SQL injection) when a logged-in admin opened a specially made link. The search now also finds an order by the customer's full name (first and last name together).
+- Fixed the customer's phone number being erased when an order was saved in the admin dashboard.
 
 = 5.3.7 =
 - PayPal checkout: when PayPal holds a captured payment as pending (for example for a review), the order is now saved as Pending with the PayPal capture ID, and the buyer is sent to the Thank You page, which says that the payment confirmation is awaited. Before, the order wasn't saved, nothing was shown, and the PayPal buttons came back, so the buyer could pay again.

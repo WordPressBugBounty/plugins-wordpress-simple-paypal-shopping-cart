@@ -50,6 +50,11 @@ function wpsc_is_txn_already_processed( $order_id, $ipn_data ){
     $transaction_id = get_post_meta( $order_id, 'wpsc_txn_id', true );
     if (! empty( $transaction_id )) {
         if ($transaction_id == $txn_id) { 
+            //A pending order (a PayPal checkout capture that PayPal holds as PENDING) already has the capture ID, but its payment
+            //isn't processed yet: the PAYMENT.CAPTURE.COMPLETED webhook event completes it.
+            if ( 'Pending' === get_post_meta( $order_id, 'wpsc_order_status', true ) ) {
+                return false;
+            }
             //this transaction has been already processed once
             return true;
         }
@@ -78,7 +83,7 @@ function wpsc_get_total_cart_sub_total() {
 }
 
 function wpsc_clean_incomplete_old_cart_orders() {
-    //Empty any incomplete old cart orders (that are more than 48 hours old)
+    //Empty any incomplete old cart orders (that are more than 48 hours old), except the carts with a pending PayPal payment.
     global $wpdb;
     $specific_time = wp_date('Y-m-d H:i:s', strtotime('-48 hours'));
     $wpdb->query(
@@ -86,7 +91,8 @@ function wpsc_clean_incomplete_old_cart_orders() {
                  WHERE post_type = %s
                  AND post_status = %s
                  AND post_date < %s
-                ", WPSC_Cart::POST_TYPE, 'trash', $specific_time
+                 AND ID NOT IN (SELECT post_id FROM $wpdb->postmeta WHERE meta_key = %s)
+                ", WPSC_Cart::POST_TYPE, 'trash', $specific_time, 'wpsc_paypal_pending_txn_id'
             )
     );
 }
